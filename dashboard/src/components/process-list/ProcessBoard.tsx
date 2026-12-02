@@ -195,6 +195,7 @@ function BoardRow({
                 onRestart={actions.onRestart}
                 onStop={actions.onRequestStop}
                 onDelete={actions.onRequestDelete}
+                showRun={false}
               />
             </PopoverPopup>
           </Popover>

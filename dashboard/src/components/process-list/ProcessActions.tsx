@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  EllipsisIcon,
   FileTextIcon,
   PlayIcon,
   RotateCwIcon,
@@ -10,12 +9,6 @@ import {
   TrashIcon,
 } from "lucide-react";
 import { Button } from "@/registry/default/ui/button";
-import {
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuTrigger,
-} from "@/registry/default/ui/menu";
 import type { ProcessView } from "@/lib/types";
 import { canStopProcess } from "./utils";
 import { ProcessLogFilesDialog } from "./ProcessLogFilesDialog";
@@ -25,20 +18,22 @@ import { ProcessLogFilesDialog } from "./ProcessLogFilesDialog";
 // `align="end"` right-aligns (table cell); omitted → left-aligned (card footer).
 export function ProcessActions({
   process,
-  favorited,
+  favorited = false,
   onToggleFavorite,
   onRestart,
   onStop,
   onDelete,
   align,
+  showRun = true,
 }: {
   process: ProcessView;
-  favorited: boolean;
-  onToggleFavorite: (p: ProcessView) => void;
+  favorited?: boolean;
+  onToggleFavorite?: (p: ProcessView) => void;
   onRestart: (id: string) => void;
   onStop: (p: ProcessView) => void;
   onDelete: (p: ProcessView) => void;
   align?: "end";
+  showRun?: boolean;
 }) {
   const { t } = useTranslation();
   const p = process;
@@ -53,24 +48,26 @@ export function ProcessActions({
       // Prevent row/card-click (open logs) when interacting with an action.
       onClick={(e) => e.stopPropagation()}
     >
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={
-          favorited
-            ? t("processes.removeFavoriteAria", { name: p.name })
-            : t("processes.addFavoriteAria", { name: p.name })
-        }
-        title={
-          favorited
-            ? t("processes.removeFavoriteTitle")
-            : t("processes.addFavoriteTitle")
-        }
-        onClick={() => onToggleFavorite(p)}
-        className={favorited ? "text-warning" : "text-muted-foreground"}
-      >
-        <StarIcon className={favorited ? "fill-current" : undefined} />
-      </Button>
+      {onToggleFavorite && (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={
+            favorited
+              ? t("processes.removeFavoriteAria", { name: p.name })
+              : t("processes.addFavoriteAria", { name: p.name })
+          }
+          title={
+            favorited
+              ? t("processes.removeFavoriteTitle")
+              : t("processes.addFavoriteTitle")
+          }
+          onClick={() => onToggleFavorite(p)}
+          className={favorited ? "text-warning" : "text-muted-foreground"}
+        >
+          <StarIcon className={favorited ? "fill-current" : undefined} />
+        </Button>
+      )}
       {canStop ? (
         <>
           <Button
@@ -94,7 +91,7 @@ export function ProcessActions({
             <SquareIcon />
           </Button>
         </>
-      ) : (
+      ) : showRun ? (
         <Button
           size="icon-sm"
           variant="ghost"
@@ -105,7 +102,7 @@ export function ProcessActions({
         >
           <PlayIcon />
         </Button>
-      )}
+      ) : null}
       <Button
         size="icon-sm"
         variant="ghost"
@@ -116,29 +113,18 @@ export function ProcessActions({
       >
         <TrashIcon />
       </Button>
-      {/* Overflow menu: view this process's on-disk log files (dialog with the
-          file list + terminal content). */}
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("processes.viewLogFilesAria", { name: p.name })}
-              title={t("processes.viewLogFilesTitle")}
-              className="text-muted-foreground"
-            />
-          }
-        >
-          <EllipsisIcon />
-        </MenuTrigger>
-        <MenuPopup>
-          <MenuItem onClick={() => setLogFilesOpen(true)}>
-            <FileTextIcon aria-hidden="true" />
-            {t("processes.viewLogFiles")}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+      {/* View this process's on-disk log files (dialog with the file list +
+          terminal content). */}
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={t("processes.viewLogFilesAria", { name: p.name })}
+        title={t("processes.viewLogFilesTitle")}
+        onClick={() => setLogFilesOpen(true)}
+        className="text-muted-foreground"
+      >
+        <FileTextIcon />
+      </Button>
       <ProcessLogFilesDialog
         process={p}
         open={logFilesOpen}

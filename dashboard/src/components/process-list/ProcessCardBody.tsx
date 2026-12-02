@@ -5,7 +5,7 @@ import {
   CardHeader,
 } from "@/registry/default/ui/card";
 import { Button } from "@/registry/default/ui/button";
-import { ExternalLinkIcon, InfoIcon, PinIcon, PinOffIcon } from "lucide-react";
+import { ExternalLinkIcon, InfoIcon, PinIcon, PinOffIcon, StarIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { StatusBadge } from "../StatusBadge";
 import {
@@ -24,12 +24,16 @@ export function ProcessCardBody({
   p,
   isActive,
   unreadCount,
+  favorited,
+  onToggleFavorite,
   pinned,
   onTogglePin,
 }: {
   p: ProcessView;
   isActive: boolean;
   unreadCount: number;
+  favorited: boolean;
+  onToggleFavorite: () => void;
   pinned: boolean;
   onTogglePin: () => void;
 }) {
@@ -98,7 +102,9 @@ export function ProcessCardBody({
             <span className="truncate font-mono text-sm font-semibold">
               {p.name}
             </span>
-            <StatusBadge status={p.status} error={p.error} />
+            {p.status !== "exited" && (
+              <StatusBadge status={p.status} error={p.error} />
+            )}
           </div>
           {p.desc ? (
             <span
@@ -113,6 +119,31 @@ export function ProcessCardBody({
         </div>
         <CardAction className="row-span-1 self-center">
           <div className="flex items-center gap-1.5">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={
+                favorited
+                  ? t("processes.removeFavoriteAria", { name: p.name })
+                  : t("processes.addFavoriteAria", { name: p.name })
+              }
+              title={
+                favorited
+                  ? t("processes.removeFavoriteTitle")
+                  : t("processes.addFavoriteTitle")
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorite();
+              }}
+              className={
+                favorited
+                  ? "text-warning"
+                  : "text-muted-foreground opacity-60 hover:opacity-100"
+              }
+            >
+              <StarIcon className={favorited ? "fill-current" : undefined} />
+            </Button>
             {/* Pin floats the row to the top of its group, regardless of the
               selected sort order. */}
             <Button

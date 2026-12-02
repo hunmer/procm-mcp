@@ -3,7 +3,6 @@ export const TAB_ROUTES = {
   history: "/history",
   rooms: "/rooms",
   system: "/system",
-  playground: "/playground",
 } as const;
 
 export type DashboardTab = keyof typeof TAB_ROUTES;

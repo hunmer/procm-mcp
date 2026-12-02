@@ -26,7 +26,6 @@
     "tabProcesses": "Processes",
     "tabSystem": "System",
     "tabHistory": "History Logs",
-    "tabPlayground": "Playground",
     "tabRooms": "Rooms",
     "running": "{{count}} running",
     "clearAll": "Clear all",
@@ -504,26 +503,5 @@
     "processes": "Processes",
     "noLogs": "No logs",
     "noClients": "No connected clients"
-  },
-  "playground": {
-    "groups": {
-      "processes": "Processes",
-      "rooms": "Rooms",
-      "system": "System Processes",
-      "files": "Files & Folders",
-      "logs": "Log Files"
-    },
-    "sectionPath": "Path parameters",
-    "sectionQuery": "Query parameters",
-    "sectionBody": "Request body",
-    "send": "Send",
-    "response": "Response",
-    "required": "This field is required",
-    "invalidNumber": "Must be a number",
-    "omit": "omit",
-    "noFields": "This endpoint takes no inputs — just hit Send.",
-    "networkError": "Network error",
-    "copyCurl": "Copy curl",
-    "copied": "Copied"
   }
 }

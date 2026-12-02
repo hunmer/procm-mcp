@@ -79,6 +79,8 @@ export function ProcessCard({
           p={p}
           isActive={isActive}
           unreadCount={unreadCount}
+          favorited={p.favorite === true}
+          onToggleFavorite={() => actions.onToggleFavorite(p)}
           pinned={pinned}
           onTogglePin={() => onTogglePin(p)}
         />
@@ -107,8 +109,6 @@ export function ProcessCard({
           <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
             <ProcessActions
               process={p}
-              favorited={p.favorite === true}
-              onToggleFavorite={actions.onToggleFavorite}
               onRestart={actions.onRestart}
               onStop={actions.onRequestStop}
               onDelete={actions.onRequestDelete}

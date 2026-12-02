@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import {
   ActivityIcon,
   DoorOpenIcon,
-  FlaskConicalIcon,
   HistoryIcon,
   ListIcon,
   TrashIcon,
@@ -15,31 +14,33 @@ import {
   TabsList,
   TabsTab,
 } from "@/registry/default/ui/tabs";
-import type { ProcessListResponse } from "@/lib/types";
+import type { ProcessView } from "@/lib/types";
+import { SettingsDialog } from "../SettingsDialog";
 import { TAB_ROUTES, type DashboardTab } from "./dashboardRoutes";
 
 interface DashboardHeaderProps {
   activeTab: DashboardTab;
-  data: ProcessListResponse | null;
-  processCount: number;
+  processes: ProcessView[];
   roomCount: number;
   runningCount: number;
   onTabChange: (tab: DashboardTab) => void;
   onClearAll: () => void;
   onClearLogs: () => void;
+  onToast: (message: string, isError?: boolean) => void;
 }
 
 export function DashboardHeader({
   activeTab,
-  data,
-  processCount,
+  processes,
   roomCount,
   runningCount,
   onTabChange,
   onClearAll,
   onClearLogs,
+  onToast,
 }: DashboardHeaderProps) {
   const { t } = useTranslation();
+  const processCount = processes.length;
 
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b px-4 py-2.5">
@@ -74,10 +75,6 @@ export function DashboardHeader({
             <ActivityIcon className="size-3.5" />
             {t("header.tabSystem")}
           </TabsTab>
-          <TabsTab value="playground">
-            <FlaskConicalIcon className="size-3.5" />
-            {t("header.tabPlayground")}
-          </TabsTab>
           <TabsIndicator />
         </TabsList>
       </Tabs>
@@ -110,6 +107,7 @@ export function DashboardHeader({
             <TrashIcon />
           </Button>
         )}
+        <SettingsDialog processes={processes} onToast={onToast} />
       </div>
     </div>
   );

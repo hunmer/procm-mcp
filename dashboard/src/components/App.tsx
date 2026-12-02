@@ -4,16 +4,13 @@ import { PanelLeftOpenIcon } from "lucide-react";
 import { ProcessDetailsDialog } from "./NewProcessDialog";
 import { SystemProcessList } from "./SystemProcessList";
 import { LogFilesView } from "./LogFilesView";
-import { Playground } from "./playground/Playground";
 import { Toast } from "./Toast";
 import { DevInspector } from "./DevInspector";
 import { ClearDialogs } from "./app/ClearDialogs";
 import { DashboardHeader } from "./app/DashboardHeader";
-import { DashboardRail } from "./app/DashboardRail";
 import { ProcessWorkspace } from "./app/ProcessWorkspace";
 import { RoomsWorkspace } from "./app/RoomsWorkspace";
 import {
-  formatUptime,
   readTabRoute,
   TAB_ROUTES,
   writeTabRoute,
@@ -46,8 +43,6 @@ export function App() {
   // True once the first snapshot settled (REST or WS) — drives the processes
   // tab's skeleton so a loading list isn't mistaken for the empty state.
   const [initialLoaded, setInitialLoaded] = useState(false);
-  const [serverStartedAt, setServerStartedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<ProcessView | null>(null);
   const [logCollapsed, setLogCollapsed] = useState(() => readUrlState().collapsed);
   const [viewing, setViewing] = useState<ProcessView | null>(null);
@@ -72,7 +67,7 @@ export function App() {
   const [clearLogsOpen, setClearLogsOpen] = useState(false);
   const [logFilesReloadKey, setLogFilesReloadKey] = useState(0);
 
-  const { status, reconnectInMs, onProcessesMessage, onLogMessage, onLogCleared } =
+  const { onProcessesMessage, onLogMessage, onLogCleared } =
     useDashboardSocket();
   const openLogIdRef = useRef<string | null>(null);
   const liveLogForwardRef = useRef<
@@ -89,7 +84,6 @@ export function App() {
       port: message.port ?? current?.port ?? null,
       processes: message.data,
     }));
-    if (message.startedAt != null) setServerStartedAt(message.startedAt);
     setSelected((current) =>
       current ? message.data.find((process) => process.id === current.id) ?? null : null,
     );
@@ -143,7 +137,6 @@ export function App() {
         const latest = await listProcesses();
         if (cancelled) return;
         setData(latest);
-        if (latest.startedAt != null) setServerStartedAt(latest.startedAt);
         setSelected((current) =>
           current
             ? latest.processes.find((process) => process.id === current.id) ?? null
@@ -186,11 +179,6 @@ export function App() {
   }, [data]);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
     document.title = t("app.title");
   }, [t]);
 
@@ -208,9 +196,6 @@ export function App() {
     // Route listeners are registered once; tab changes write the route directly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const uptime =
-    serverStartedAt != null ? formatUptime(Math.max(0, now - serverStartedAt)) : null;
 
   const openLogFor = useCallback((process: ProcessView | null) => {
     setSelected(process);
@@ -425,42 +410,24 @@ export function App() {
   const runningCount = processes.filter(
     (process) => process.stoppedAt == null && process.status === "running",
   ).length;
-  const statusMeta =
-    status === "open"
-      ? t("header.statusConnected")
-      : status === "connecting"
-        ? t("header.statusConnecting")
-        : reconnectInMs != null
-          ? t("header.statusReconnectingIn", { n: Math.ceil(reconnectInMs / 1000) })
-          : t("header.statusReconnecting");
 
   return (
     // AnchoredToastProvider hosts the element-anchored tooltip-style toasts
     // (e.g. CopyIconButton's "已复制" feedback). Global toasts stay separate.
     <AnchoredToastProvider>
-    <div className="flex h-full gap-3 p-3">
-      <DashboardRail
-        status={status}
-        statusMeta={statusMeta}
-        uptime={uptime}
-        processes={processes}
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        onToast={showToast}
-      />
-
+    <div className="flex h-full p-3">
       <div className="flex min-h-0 min-w-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col gap-4">
           <div className="bg-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border">
             <DashboardHeader
               activeTab={activeTab}
-              data={data}
-              processCount={processes.length}
+              processes={processes}
               roomCount={rooms.length}
               runningCount={runningCount}
               onTabChange={handleTabChange}
               onClearAll={() => setClearAllOpen(true)}
               onClearLogs={() => setClearLogsOpen(true)}
+              onToast={showToast}
             />
             {activeTab === "processes" ? (
               <ProcessWorkspace
@@ -502,8 +469,6 @@ export function App() {
               />
             ) : activeTab === "system" ? (
               <SystemProcessList onToast={showToast} />
-            ) : activeTab === "playground" ? (
-              <Playground />
             ) : (
               <LogFilesView reloadKey={logFilesReloadKey} />
             )}
