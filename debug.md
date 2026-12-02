@@ -10,6 +10,10 @@
 - demo Node server：监听 `4444`，连接当前项目后端的 room WebSocket。
 - demo Electron client：连接当前项目后端的 room WebSocket。
 
+全局命令必须指向当前工作区的构建结果：在仓库根目录执行 `npm run link`
+（内部使用 `npm link`）。修改 `.mcp.json` 后重载或重启 MCP 客户端会话；旧会话
+可能继续连接此前启动的独立 stdio 实例。
+
 ### 端口与 dashboard 归属（重要）
 
 - `7331` 是全局 `procm-mcp` 管理器；`http://127.0.0.1:7331/` 展示的是全局实例自己的进程列表。

@@ -322,6 +322,39 @@ export function listSystemProcesses(): Promise<SystemProcess[]> {
   return process.platform === "win32" ? listWindows() : listUnix();
 }
 
+// An UNFILTERED pid -> parent-pid map of every process on the system.
+// listSystemProcesses() is not suitable for ancestry walks: it drops OS
+// housekeeping rows (explorer.exe, launchd...), which are exactly the pids a
+// parent chain passes through. Used by startup reconciliation to identify this
+// backend's ancestors — killing one of those would take the backend itself
+// down. Windows reuses the same CIM query (fewer properties, no port scan);
+// Unix/macOS use ps-list, which returns every pid unfiltered.
+export async function listPidPpidPairs(): Promise<Map<number, number>> {
+  const map = new Map<number, number>();
+  if (process.platform === "win32") {
+    const ps =
+      "$procs = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId; " +
+      "@($procs) | Select-Object ProcessId,ParentProcessId | ConvertTo-Json -Compress";
+    const { stdout } = await pexec(ps, {
+      maxBuffer: 64 * 1024 * 1024,
+      shell: "powershell",
+      windowsHide: true,
+    });
+    const data = JSON.parse(stdout || "[]");
+    // ConvertTo-Json emits a bare object (not an array) for a single row.
+    const rows = Array.isArray(data) ? data : data ? [data] : [];
+    for (const p of rows as Record<string, unknown>[]) {
+      const pid = Number(p.ProcessId);
+      const ppid = Number(p.ParentProcessId);
+      if (Number.isFinite(pid)) map.set(pid, Number.isFinite(ppid) ? ppid : 0);
+    }
+    return map;
+  }
+  const psList = (await import("ps-list")).default;
+  for (const p of await psList()) map.set(p.pid, p.ppid);
+  return map;
+}
+
 // PIDs that must never be killed from the dashboard: the idle/system pids and
 // this server's own pid. Killing the host process would take the dashboard
 // itself down; pid 0/4 are kernel slots Windows refuses to terminate anyway.

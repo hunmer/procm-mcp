@@ -11,7 +11,7 @@ import {
   removeProcess,
   restartProcess,
   getProcess,
-  listProcesses,
+  listProcessRecords,
   pushProcess,
 } from "../process-manager.js";
 
@@ -180,7 +180,8 @@ Warning: Do not invoke background processes that will not exit automatically, an
       try {
         // --- list -------------------------------------------------------
         if (action === "list") {
-          const processes = listProcesses().filter((p) =>
+          // Keep MCP listings aligned with the dashboard's live + durable view.
+          const processes = (await listProcessRecords()).filter((p) =>
             (status === "all" || p.status === status) &&
             (!group || p.group === group.trim()),
           );

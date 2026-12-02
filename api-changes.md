@@ -3,6 +3,7 @@
 ## 2026-10-24
 
 - `POST /api/processes/:id/input`：请求及响应字段不变。Windows 下 `signal` 为 `SIGINT`、`SIGTERM`、`SIGKILL` 或 `SIGQUIT` 时，改为终止整棵进程树并等待终止命令完成，避免只杀包装进程后遗留子进程占端口；其他信号保留平台原有行为。Windows 的终止信号不等同于可优雅处理的 Ctrl+C。
+- `GET /api/processes?status=all`：`status=all` 现在表示不按状态过滤，与不传 `status` 一致；其他状态值行为不变。
 
 ## 2026-09-03
 

@@ -6,10 +6,11 @@ import {
   type ProcessStdoutClient,
 } from "./process-stdout-client.js";
 import { toErrorMessage } from "./error.js";
-import { serverLog, logServerId } from "./server-log.js";
+import { serverLog, logServerId, serverId } from "./server-log.js";
 import { dashboardEvents } from "./events.js";
 import { ProcessMetadata, ProcessStatus } from "./types.js";
 import { getConnectionEnv } from "./connection-config.js";
+import { listPidPpidPairs } from "./system-processes.js";
 import { ensureRoom, removeProcessFromRooms } from "./room-repository.js";
 import path from "path";
 import { existsSync } from "fs";
@@ -63,12 +64,42 @@ function isPidAlive(pid: number | null | undefined): boolean {
   }
 }
 
+// PIDs of every ancestor of this process, from its parent up to the root
+// (init/launchd/explorer...). Killing any of them would take the current
+// backend down with it, so reconciliation must never target them. The walk
+// needs an unfiltered system-wide pid→ppid snapshot; a failure yields an
+// empty set, which simply disables this guard (the owner-based guard below
+// still applies). The visited-set check guards against cyclic/corrupted ppid
+// data turning the walk into an infinite loop.
+async function getAncestorPids(): Promise<Set<number>> {
+  const ancestors = new Set<number>();
+  try {
+    const ppidMap = await listPidPpidPairs();
+    let current = process.ppid;
+    while (current && current > 0 && !ancestors.has(current)) {
+      ancestors.add(current);
+      current = ppidMap.get(current) ?? 0;
+    }
+  } catch (err) {
+    serverLog(`Failed to collect ancestor pids (guard disabled): ${toErrorMessage(err)}`);
+  }
+  return ancestors;
+}
+
 // On startup, reconcile persisted records left in the "running" state by a
 // previous backend that exited without cleanup (crash / SIGKILL). For each such
 // record: if its PID is still alive (an orphan), kill the tree; in either case
 // mark the record exited so the dashboard no longer shows stale "running" rows.
 // Idempotent and safe on an empty/clean store. Never throws — failures are
 // logged so a storage hiccup can't block startup.
+//
+// Two records must NOT be reconciled even though they look "stale": records
+// whose PID is an ancestor of this backend, and records owned by another live
+// backend. Both arise when procm instances share one durable store — e.g. an
+// app the outer backend spawned boots its own inner procm-mcp (stdio MCP
+// server or HTTP backend) whose default data dir resolves to the same store.
+// The inner instance used to kill its own host here, taking the whole tree
+// (host + inner backend) down seconds after launch.
 export async function reconcileStaleProcesses(): Promise<void> {
   try {
     const repo = await ensureRepository();
@@ -77,6 +108,7 @@ export async function reconcileStaleProcesses(): Promise<void> {
     if (stale.length === 0) return;
 
     serverLog(`Reconciling ${stale.length} stale running process record(s) from a previous run...`);
+    const ancestors = await getAncestorPids();
     const stoppedAt = Date.now();
     for (const r of stale) {
       // A procm backend can itself be managed by another procm instance. Both
@@ -85,6 +117,21 @@ export async function reconcileStaleProcesses(): Promise<void> {
       // therefore kill) the current process.
       if (r.pid === process.pid) {
         serverLog(`Reconcile: skipping current backend process record ${r.name} (id=${r.id}, pid=${r.pid}).`);
+        continue;
+      }
+      // An ancestor of this process is keeping it alive — killing it would
+      // kill this backend too. This is the nested case above: the record
+      // belongs to the host process that booted this inner instance.
+      if (r.pid && ancestors.has(r.pid)) {
+        serverLog(`Reconcile: skipping ${r.name} (id=${r.id}, pid=${r.pid}): ancestor of this backend, likely managed by an outer procm instance sharing this store.`);
+        continue;
+      }
+      // A record stamped by a backend that is still alive belongs to that
+      // instance, not to a dead predecessor. Covers sibling backends sharing
+      // the store, which are no ancestor of this one. ownerPid equal to this
+      // process means a predecessor reused our pid after dying — reconcile.
+      if (r.ownerPid && r.ownerPid !== process.pid && isPidAlive(r.ownerPid)) {
+        serverLog(`Reconcile: skipping ${r.name} (id=${r.id}, pid=${r.pid}): owned by live backend ${r.ownerServerId ?? "?"}(${r.ownerPid}) sharing this store.`);
         continue;
       }
       const alive = isPidAlive(r.pid);
@@ -150,6 +197,10 @@ function toRecord(meta: ProcessMetadata, stoppedAt: number | null = null): Proce
     stderrLogPath: meta.stderrClient.textFilePath,
     // Persist envs so a stopped process can be fully restored on restart.
     envs: meta.envs,
+    // Stamp the managing backend so reconciliation can tell a live owner from
+    // a dead predecessor when the store is shared between instances.
+    ownerPid: process.pid,
+    ownerServerId: serverId,
   };
 }
 
@@ -295,6 +346,10 @@ export async function saveProcessRecord(input: {
     stdoutLogPath: existing?.stdoutLogPath ?? null,
     stderrLogPath: existing?.stderrLogPath ?? null,
     roomId: existing?.roomId ?? null,
+    // Owner identity is runtime state: an import never re-stamps a record,
+    // it inherits whatever owner last managed the matching favorite.
+    ownerPid: existing?.ownerPid ?? null,
+    ownerServerId: existing?.ownerServerId ?? null,
     // Explicitly provided envs win; otherwise an overwrite keeps the record's
     // stored envs (imports without envs must not wipe what a restart needs).
     envs: input.envs !== undefined ? input.envs : (existing?.envs ?? null),

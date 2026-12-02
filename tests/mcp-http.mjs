@@ -76,7 +76,9 @@ await runTest("state shared with REST API", async () => {
     arguments: { script: "node", args, cwd: projectRoot, name: "shared-probe", group: "test" },
   });
   assert(/Process started/.test(start.result.content[0].text), "started via MCP-HTTP");
-  const id = (await http(port, "GET", "/api/processes")).data.processes[0].id;
+  const startedText = start.result.content[0].text;
+  const id = startedText.match(/ID: ([A-Za-z0-9_-]+)/)?.[1];
+  assert(!!id, "MCP start returns a process id");
   const pathsCall = await mcpHttp(port, 5, "tools/call", {
     name: "process-log-files",
     arguments: { id },
@@ -94,11 +96,12 @@ await runTest("state shared with REST API", async () => {
   assert(listed.files.every((file) => file.processId === id && /^(?:[A-Za-z]:[\\/]|\/)/.test(file.path)), "log-files filters by process and returns absolute paths");
   // The process should appear in the REST listing (shared process-manager state).
   const list = await http(port, "GET", "/api/processes");
-  assertEqual(list.data.processes.length, 1, "REST sees the MCP-started process");
-  assertEqual(list.data.processes[0].name, "shared-probe", "same process via REST");
+  const shared = list.data.processes.find((process) => process.id === id);
+  assert(!!shared, "REST sees the process started via MCP");
+  assertEqual(shared?.name, "shared-probe", "same process via REST");
 
   // Clean it up via REST.
-  await http(port, "POST", `/api/processes/${list.data.processes[0].id}/stop`, {});
+  await http(port, "POST", `/api/processes/${id}/stop`, {});
 });
 
 stopBackend(backend);

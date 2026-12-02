@@ -929,7 +929,7 @@ function createRequestHandler(token: string | undefined) {
           const filtered = records.filter(
             (r) =>
               (!group || (r.group ?? null) === group) &&
-              (!status || r.status === status) &&
+              (!status || status === "all" || r.status === status) &&
               (!roomId || (r.roomId ?? null) === roomId) &&
               (!search ||
                 `${r.name}\n${r.script}\n${r.cwd}`.toLowerCase().includes(search)),

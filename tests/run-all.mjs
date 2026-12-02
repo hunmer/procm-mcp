@@ -13,6 +13,7 @@ const scripts = [
   "spawn-target.mjs",
   "native-directory.mjs",
   "lifecycle.mjs",
+  "reconcile-guard.mjs",
   "logs-grep.mjs",
   "http-api.mjs",
   "mcp-http.mjs",

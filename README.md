@@ -42,6 +42,16 @@ npm install
 npm run build
 ```
 
+To make the global `procm-mcp` command resolve to this workspace's build, run
+once:
+
+```bash
+npm run link
+```
+
+This uses `npm link` (a junction/symlink); subsequent builds are picked up by
+the global command.
+
 ### MCP client configuration
 
 When enabling or restarting a server, use the global `procm-mcp` manager. Services
@@ -63,6 +73,8 @@ connect to that same backend:
 ```
 
 Use this configuration in every client that needs to share the process manager.
+After changing `.mcp.json`, reload or restart the MCP client session; an old
+session may keep using a separate stdio manager.
 
 Each stdio launch creates an independent process manager. A shared data directory
 does not share live process state or dashboard notifications. If a backend already

@@ -45,6 +45,14 @@ export type ProcessRecord = {
   // be fully restored on restart. NEVER sent to clients — toPublicView /
   // toPublicRecord deliberately omit it; it lives only on disk for recovery.
   envs?: Record<string, string> | null;
+  // Identity of the backend instance that manages (or last managed) this
+  // process, stamped on every live-record write. Reconciliation uses it to
+  // leave records alone when their owning backend is still alive and sharing
+  // this store (e.g. an inner procm-mcp instance booted inside a process the
+  // outer backend spawned). Undefined on records written before this field
+  // existed; null when explicitly absent.
+  ownerPid?: number | null;
+  ownerServerId?: string | null;
 };
 
 type ProcessesDb = {
