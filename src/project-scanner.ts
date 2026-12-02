@@ -19,12 +19,29 @@ export interface ScanCandidate {
   desc?: string;
 }
 
-// Entry point. Resolves with the combined candidate list (possibly empty).
+export interface ScanProjectResult {
+  candidates: ScanCandidate[];
+  icon?: string;
+}
+
+const MAX_ICON_BYTES = 512 * 1024;
+const ICON_MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".bmp": "image/bmp",
+  ".avif": "image/avif",
+};
+
+// Entry point. Resolves with the combined candidate list (possibly empty) and
+// an optional group icon read from procm-commands.json / package.json.
 // Throws only for unrecoverable problems with the directory itself (missing,
 // not a directory, unreadable) so the HTTP layer can surface a clear error.
-export async function scanProjectCommands(
-  dir: string,
-): Promise<ScanCandidate[]> {
+export async function scanProject(dir: string): Promise<ScanProjectResult> {
   const resolved = path.resolve(dir.trim());
   const info = await stat(resolved).catch((e) => {
     const code = (e as NodeJS.ErrnoException)?.code;
@@ -53,15 +70,27 @@ export async function scanProjectCommands(
   if (cargo) candidates.push(...fromCargo(resolved));
   if (procm) candidates.push(...fromProcmCommands(procm, resolved));
 
+  const icon =
+    (procm ? await resolveManifestIcon(procm.icon, resolved) : undefined) ??
+    (pkg ? await resolveManifestIcon(pkg.icon, resolved) : undefined);
+
   // De-dup by (script+args+cwd) so a command that appears in two manifests is
   // only offered once.
   const seen = new Set<string>();
-  return candidates.filter((c) => {
+  const deduped = candidates.filter((c) => {
     const sig = `${c.script}\0${c.args.join(" ")}\0${c.cwd}`;
     if (seen.has(sig)) return false;
     seen.add(sig);
     return true;
   });
+
+  return icon ? { candidates: deduped, icon } : { candidates: deduped };
+}
+
+export async function scanProjectCommands(
+  dir: string,
+): Promise<ScanCandidate[]> {
+  return (await scanProject(dir)).candidates;
 }
 
 // ---- package.json -------------------------------------------------------
@@ -235,6 +264,32 @@ function fromProcmCommands(
 }
 
 // ---- helpers ------------------------------------------------------------
+
+async function resolveManifestIcon(
+  raw: unknown,
+  projectDir: string,
+): Promise<string | undefined> {
+  if (typeof raw !== "string") return undefined;
+  const value = raw.trim();
+  if (!value) return undefined;
+  if (/^https?:\/\//i.test(value)) return value;
+  if (/^data:image\//i.test(value)) {
+    return value.length <= MAX_ICON_BYTES * 2 ? value : undefined;
+  }
+  const filePath = path.resolve(projectDir, value);
+  const mime = ICON_MIME_BY_EXT[path.extname(filePath).toLowerCase()];
+  if (!mime) return undefined;
+  try {
+    const info = await stat(filePath);
+    if (!info.isFile() || info.size <= 0 || info.size > MAX_ICON_BYTES) {
+      return undefined;
+    }
+    const buf = await readFile(filePath);
+    return `data:${mime};base64,${buf.toString("base64")}`;
+  } catch {
+    return undefined;
+  }
+}
 
 async function readTextIfExists(filePath: string): Promise<string | null> {
   try {

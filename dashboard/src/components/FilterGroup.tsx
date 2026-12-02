@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { ChevronsUpDownIcon, FunnelIcon, SearchIcon, XIcon } from "lucide-react";
 import { cn } from "@/registry/default/lib/utils";
 import { Badge } from "@/registry/default/ui/badge";
@@ -156,12 +156,16 @@ export function FilterGroup<T>({
 // placeholder carries the field name. Used for substring filters over
 // unbounded values such as process names, paths or command lines.
 export function FilterSearchGroup({
+  className,
+  inputMode,
   label,
   onClear,
   placeholder,
   value,
   onChange,
 }: {
+  className?: string;
+  inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
   label: string;
   onClear: () => void;
   placeholder: string;
@@ -170,11 +174,15 @@ export function FilterSearchGroup({
 }) {
   const { t } = useTranslation();
   return (
-    <Group aria-label={label} className="min-w-[180px] flex-1">
+    <Group
+      aria-label={label}
+      className={cn("min-w-[180px] flex-1", className)}
+    >
       <div className="relative w-full">
         <Input
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          inputMode={inputMode}
           placeholder={placeholder}
           aria-label={label}
           className="h-8 w-full min-w-0 pr-8 text-xs"

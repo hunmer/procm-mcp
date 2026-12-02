@@ -3,6 +3,7 @@ import { CopyIcon, FolderSearchIcon } from "lucide-react";
 import { Badge } from "@/registry/default/ui/badge";
 import { Button } from "@/registry/default/ui/button";
 import type { ProcessRow } from "./types";
+import { ProcessIcon } from "./SystemProcessBadges";
 import { exePathOfRow } from "./utils";
 
 // The read-only process info body rendered inside the "View info" dialog and
@@ -35,7 +36,10 @@ export function SystemProcessInfo({
           copyLabel={t("common.copy")}
           onCopy={onCopy}
         >
-          <span className="font-medium">{row.name}</span>
+          <span className="inline-flex items-center justify-end gap-1.5 align-middle">
+            <ProcessIcon exe={exe} />
+            <span className="font-medium">{row.name}</span>
+          </span>
           {protectedPid && (
             <Badge variant="outline" size="sm" className="ml-2">
               {t("system.protectedTitle")}

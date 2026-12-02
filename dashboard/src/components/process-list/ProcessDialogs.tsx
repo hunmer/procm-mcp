@@ -15,30 +15,31 @@ import { canStopProcess } from "./utils";
 // The delete and stop confirmation dialogs. Both are driven by the
 // pending* state from useProcessActions; closing either clears its pending
 // process. Deleting a running process warns that it's stopped first. The
-// third dialog confirms clearing the whole Ungrouped bucket.
+// third dialog confirms deleting every process in a group.
 export function ProcessDialogs({
   pendingDelete,
   pendingStop,
-  pendingClearUngrouped,
+  pendingClearGroup,
   onConfirmDelete,
   onConfirmStop,
-  onConfirmClearUngrouped,
+  onConfirmClearGroup,
   onDismissDelete,
   onDismissStop,
-  onDismissClearUngrouped,
+  onDismissClearGroup,
 }: {
   pendingDelete: ProcessView | null;
   pendingStop: ProcessView | null;
-  pendingClearUngrouped: {
+  pendingClearGroup: {
+    label: string;
     processes: number;
     running: number;
   } | null;
   onConfirmDelete: () => void;
   onConfirmStop: () => void;
-  onConfirmClearUngrouped: () => void;
+  onConfirmClearGroup: () => void;
   onDismissDelete: () => void;
   onDismissStop: () => void;
-  onDismissClearUngrouped: () => void;
+  onDismissClearGroup: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -117,23 +118,30 @@ export function ProcessDialogs({
         </AlertDialogPopup>
       </AlertDialog>
 
-      {/* Clear-Ungrouped confirmation. Triggered from the Ungrouped header
-          button: stops running processes and removes every record and
-          ungrouped favorite from the list. */}
+      {/* Delete-group confirmation. Triggered from a group's dots menu: stops
+          running processes and removes every record in that group. */}
       <AlertDialog
-        open={pendingClearUngrouped != null}
+        open={pendingClearGroup != null}
         onOpenChange={(open) => {
-          if (!open) onDismissClearUngrouped();
+          if (!open) onDismissClearGroup();
         }}
       >
         <AlertDialogPopup>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t("processes.clearUngroupedQuestion")}
+              {pendingClearGroup &&
+                t("processes.deleteGroupQuestion", {
+                  label: pendingClearGroup.label,
+                })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {pendingClearUngrouped &&
-                t("processes.clearUngroupedDescription", pendingClearUngrouped)}
+              {pendingClearGroup &&
+                (pendingClearGroup.running > 0
+                  ? t("processes.deleteGroupDescription", pendingClearGroup)
+                  : t(
+                      "processes.deleteGroupDescriptionStopped",
+                      pendingClearGroup,
+                    ))}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -142,9 +150,9 @@ export function ProcessDialogs({
             </AlertDialogClose>
             <AlertDialogClose
               render={<Button variant="destructive" />}
-              onClick={onConfirmClearUngrouped}
+              onClick={onConfirmClearGroup}
             >
-              {t("common.clear")}
+              {t("processes.deleteAllInGroup")}
             </AlertDialogClose>
           </AlertDialogFooter>
         </AlertDialogPopup>

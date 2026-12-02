@@ -6,7 +6,8 @@ import { Button } from "@/registry/default/ui/button";
 import { Spinner } from "@/registry/default/ui/spinner";
 import type { ProcessRow } from "./types";
 import { SortableHeader } from "./SortableHeader";
-import { CountBadge, PortBadge } from "./SystemProcessBadges";
+import { CountBadge, PortBadge, ProcessIcon } from "./SystemProcessBadges";
+import { exePathOfRow } from "./utils";
 
 // The column definitions for the System table. `killingPid` drives the
 // per-row pending spinner in the actions column; `onKill` arms the kill
@@ -33,16 +34,19 @@ export function useSystemProcessColumns({
         cell: ({ row }) => {
           const r = row.original;
           return (
-            <div className="flex flex-wrap items-baseline gap-1.5">
-              <span
-                className="font-medium min-w-0 flex-1 break-words"
-                title={r.cmd ?? r.name}
-              >
-                {r.name}
-              </span>
-              {r.members.length > 1 && (
-                <CountBadge count={r.members.length} />
-              )}
+            <div className="flex items-start gap-2">
+              <ProcessIcon exe={exePathOfRow(r)} className="mt-0.5" />
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-1.5">
+                <span
+                  className="font-medium min-w-0 flex-1 break-words"
+                  title={r.cmd ?? r.name}
+                >
+                  {r.name}
+                </span>
+                {r.members.length > 1 && (
+                  <CountBadge count={r.members.length} />
+                )}
+              </div>
             </div>
           );
         },

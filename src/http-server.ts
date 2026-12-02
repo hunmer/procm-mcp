@@ -43,8 +43,9 @@ function parseTimestamp(value: string | null): number | undefined {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 }
-import { scanProjectCommands } from "./project-scanner.js";
+import { scanProject } from "./project-scanner.js";
 import { listSystemProcesses, killProcessTree, killProcessOnly, findProcessByPort } from "./system-processes.js";
+import { getProcessIcon } from "./process-icon.js";
 import { ProcmMcpDir } from "./procm-mcp-dir.js";
 import { listProcessLogFiles, deleteProcessLogFiles } from "./process-log-files.js";
 import {
@@ -729,8 +730,8 @@ function createRequestHandler(token: string | undefined) {
           return;
         }
         try {
-          const candidates = await scanProjectCommands(dir);
-          json(res, 200, { candidates });
+          const { candidates, icon } = await scanProject(dir);
+          json(res, 200, icon ? { candidates, icon } : { candidates });
         } catch (e) {
           json(res, 400, { error: toErrorMessage(e) });
         }
@@ -864,6 +865,35 @@ function createRequestHandler(token: string | undefined) {
         try {
           const processes = await listSystemProcesses();
           json(res, 200, { processes });
+        } catch (e) {
+          json(res, 500, { error: toErrorMessage(e) });
+        }
+        return;
+      }
+
+      // GET /api/system-processes/icon?path=<exe> -> extract and return a PNG
+      // icon for a system process executable (cached server- and browser-side).
+      if (method === "GET" && pathname === "/api/system-processes/icon") {
+        const target = url.searchParams.get("path")?.trim() || "";
+        if (!target) {
+          json(res, 400, { error: "path is required" });
+          return;
+        }
+        try {
+          const png = await getProcessIcon(target);
+          if (!png) {
+            res.writeHead(404, {
+              "Cache-Control": "public, max-age=300",
+            });
+            res.end();
+            return;
+          }
+          res.writeHead(200, {
+            "Content-Type": "image/png",
+            "Content-Length": png.length,
+            "Cache-Control": "public, max-age=86400",
+          });
+          res.end(png);
         } catch (e) {
           json(res, 500, { error: toErrorMessage(e) });
         }

@@ -8,7 +8,6 @@ import {
   FolderOpenIcon,
   GripVerticalIcon,
   InboxIcon,
-  ListXIcon,
   PencilIcon,
 } from "lucide-react";
 import { clearAllProcesses, updateProcess } from "@/lib/api";
@@ -43,6 +42,7 @@ import { canStopProcess, groupKeyOf, UNGROUPED } from "./process-list/utils";
 import { ProcessFilterBar } from "./process-list/ProcessFilterBar";
 import { ProcessBoard } from "./process-list/ProcessBoard";
 import { GroupIcon } from "./process-list/GroupIcon";
+import { GroupMoreMenu } from "./process-list/GroupMoreMenu";
 import { ProcessCard } from "./process-list/ProcessCard";
 import { ProcessDialogs } from "./process-list/ProcessDialogs";
 import {
@@ -160,9 +160,8 @@ interface GroupSectionProps {
   onOpenFolder: (path: string) => void;
   // Pin/unpin a process row.
   onTogglePin: (p: ProcessView) => void;
-  // Only called for the Ungrouped bucket: stop its running processes and
-  // remove every record from the list.
-  onClearUngrouped: (g: ProcessGroup) => void;
+  // Stop running processes and remove every record in this group.
+  onClearGroup: (g: ProcessGroup) => void;
   // Toast sink for the group "+" create menu (start success/error, import
   // progress).
   onToast: (message: string, isError?: boolean) => void;
@@ -171,6 +170,7 @@ interface GroupSectionProps {
   // Open the rename-group dialog for this group: every process of the group
   // is moved to the name typed inside.
   onRenameGroup: (g: ProcessGroup) => void;
+  onGroupIconChange: (group: string, imageIcon: string) => void;
   processDragEnabled: boolean;
 }
 
@@ -188,10 +188,11 @@ function GroupSection({
   actions,
   onOpenFolder,
   onTogglePin,
-  onClearUngrouped,
+  onClearGroup,
   onToast,
   groupOptions,
   onRenameGroup,
+  onGroupIconChange,
   processDragEnabled,
 }: GroupSectionProps) {
   const { t } = useTranslation();
@@ -201,7 +202,7 @@ function GroupSection({
     <div ref={sortable.setNodeRef} style={{ transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition }} className="group/section" data-dragging={sortable.isDragging || undefined}>
     <Frame className="w-full">
       <Collapsible open={open} onOpenChange={onOpenChange}>
-        <FrameHeader className="flex-row items-center justify-between px-2 py-2">
+        <FrameHeader className="sticky top-0 z-20 flex-row items-center justify-between rounded-xl bg-card bg-[linear-gradient(var(--muted),var(--muted))] px-2 py-2">
           <CollapsibleTrigger
             // Rotate only the leading chevron when the panel is open.
             className="data-panel-open:[&>svg:first-child]:rotate-180"
@@ -242,6 +243,7 @@ function GroupSection({
               defaultGroup={g.label === UNGROUPED ? "" : g.label}
               defaultImportGroup={g.label === UNGROUPED ? "" : g.label}
               groupOptions={groupOptions}
+              onGroupIconChange={onGroupIconChange}
               onStarted={(id) => onToast(t("toasts.started", { id }))}
               onCreated={(id) => onToast(t("toasts.created", { id }))}
               onError={(m) => onToast(m, true)}
@@ -269,52 +271,41 @@ function GroupSection({
                 <FolderOpenIcon />
               </Button>
             )}
-            {g.label === UNGROUPED && (
-              g.processes.length > 0 && (
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("processes.clearUngroupedAria")}
-                  title={t("processes.clearUngroupedTitle")}
-                  onClick={() => onClearUngrouped(g)}
-                  className="text-muted-foreground hover:text-destructive"
-                >
-                  <ListXIcon />
-                </Button>
-              )
-            )}
+            <GroupMoreMenu onDeleteAll={() => onClearGroup(g)} />
           </div>
         </FrameHeader>
         <CollapsiblePanel>
-          <FramePanel className="p-3">
-            <SortableContext items={g.processes.map((p) => p.id)} strategy={rectSortingStrategy}>
-            <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
-              {g.processes.map((p) => (
-                <div key={p.id} className="relative h-full rounded-2xl">
-                  <ProcessCard
-                    p={p}
-                    isActive={p.id === selectedId}
-                    unreadCount={unread[p.id] ?? 0}
-                    pinned={pinnedIds.has(p.id)}
-                    onTogglePin={onTogglePin}
-                    actions={actions}
-                    dragGroup={g.label}
-                    dragEnabled={processDragEnabled}
-                  />
-                  {canStopProcess(p) && (
-                    <BorderBeam
-                      aria-hidden="true"
-                      className="rounded-2xl"
-                      duration={3}
-                      borderWidth={2}
-                      colorFrom="#22c55e"
-                      colorTo="#06b6d4"
+          <FramePanel className="overflow-hidden p-0">
+            <div className="max-h-[50vh] overflow-y-auto p-3">
+              <SortableContext items={g.processes.map((p) => p.id)} strategy={rectSortingStrategy}>
+              <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+                {g.processes.map((p) => (
+                  <div key={p.id} className="relative h-full rounded-2xl">
+                    <ProcessCard
+                      p={p}
+                      isActive={p.id === selectedId}
+                      unreadCount={unread[p.id] ?? 0}
+                      pinned={pinnedIds.has(p.id)}
+                      onTogglePin={onTogglePin}
+                      actions={actions}
+                      dragGroup={g.label}
+                      dragEnabled={processDragEnabled}
                     />
-                  )}
-                </div>
-              ))}
+                    {canStopProcess(p) && (
+                      <BorderBeam
+                        aria-hidden="true"
+                        className="rounded-2xl"
+                        duration={3}
+                        borderWidth={2}
+                        colorFrom="#22c55e"
+                        colorTo="#06b6d4"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+              </SortableContext>
             </div>
-            </SortableContext>
           </FramePanel>
         </CollapsiblePanel>
       </Collapsible>
@@ -518,10 +509,15 @@ export function ProcessList({
     dismissStop,
   } = useProcessActions(onToast);
 
-  // Clearing the Ungrouped bucket. The pending state holds the bucket snapshot
-  // from click time, so WS updates arriving while the dialog is open don't
-  // change what gets cleared.
-  const [pendingClear, setPendingClear] = useState<ProcessGroup | null>(null);
+  // Deleting all processes in a group. The pending state snapshots the
+  // unfiltered group at click time so WS updates arriving while the dialog is
+  // open don't change what gets deleted.
+  const [pendingClear, setPendingClear] = useState<{
+    label: string;
+    ids: string[];
+    processes: number;
+    running: number;
+  } | null>(null);
 
   // Rename-group dialog state, snapshotted at click time. `ids` comes from the
   // unfiltered list so an active status/name filter doesn't silently skip rows
@@ -593,24 +589,33 @@ export function ProcessList({
     [processes],
   );
 
-  function requestClearUngrouped(g: ProcessGroup) {
-    if (g.label !== UNGROUPED) return;
-    setPendingClear(g);
+  function requestClearGroup(g: ProcessGroup) {
+    const groupProcesses = processes.filter(
+      (p) => groupKeyOf(p.group ?? undefined) === g.label,
+    );
+    if (groupProcesses.length === 0) return;
+    setPendingClear({
+      label: g.label === UNGROUPED ? t("processes.ungrouped") : g.label,
+      ids: groupProcesses.map((p) => p.id),
+      processes: groupProcesses.length,
+      running: groupProcesses.filter(canStopProcess).length,
+    });
   }
 
-  async function confirmClearUngrouped() {
-    const g = pendingClear;
+  async function confirmClearGroup() {
+    const pending = pendingClear;
     setPendingClear(null);
-    if (!g) return;
+    if (!pending) return;
     try {
       // Bulk delete stops running processes first, then erases the records;
       // the WS push refreshes the list.
-      if (g.processes.length > 0) {
-        await clearAllProcesses(g.processes.map((p) => p.id));
+      if (pending.ids.length > 0) {
+        await clearAllProcesses(pending.ids);
       }
       onToast(
-        t("toasts.clearedUngrouped", {
-          count: g.processes.length,
+        t("toasts.clearedGroup", {
+          label: pending.label,
+          count: pending.processes,
         }),
       );
     } catch (err) {
@@ -619,8 +624,9 @@ export function ProcessList({
   }
 
   const clearCounts = pendingClear && {
-    processes: pendingClear.processes.length,
-    running: pendingClear.processes.filter(canStopProcess).length,
+    label: pendingClear.label,
+    processes: pendingClear.processes,
+    running: pendingClear.running,
   };
 
   // Bundle the per-row callbacks so the cards and the context menu take a
@@ -734,6 +740,9 @@ export function ProcessList({
             onError={(m) => onToast(m, true)}
             onToast={onToast}
             groupOptions={groupOptions}
+            onGroupIconChange={(groupLabel, imageIcon) =>
+              saveGroupImageIcon(groupLabel, groupLabel, imageIcon)
+            }
           />
         }
       />
@@ -763,6 +772,10 @@ export function ProcessList({
             groupOptions={groupOptions}
             onToast={onToast}
             onRenameGroup={requestRenameGroup}
+            onClearGroup={requestClearGroup}
+            onGroupIconChange={(groupLabel, imageIcon) =>
+              saveGroupImageIcon(groupLabel, groupLabel, imageIcon)
+            }
             dragEnabled={processDragEnabled}
           />
         </div>
@@ -779,10 +792,13 @@ export function ProcessList({
                 unread={unread}
                 actions={actions}
                 onOpenFolder={onOpenFolder}
-                onClearUngrouped={requestClearUngrouped}
+                onClearGroup={requestClearGroup}
                 onToast={onToast}
                 groupOptions={groupOptions}
                 onRenameGroup={requestRenameGroup}
+                onGroupIconChange={(groupLabel, imageIcon) =>
+                  saveGroupImageIcon(groupLabel, groupLabel, imageIcon)
+                }
                 pinnedIds={pinnedIds}
                 onTogglePin={togglePin}
                 processDragEnabled={processDragEnabled}
@@ -791,7 +807,7 @@ export function ProcessList({
             </div>
           )}
           <div className="@container min-h-0 flex-1 overflow-auto p-4">
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col">
               <SortableContext items={grouped.map((g) => `group:${g.label}`)} strategy={verticalListSortingStrategy}>
               {grouped.map((g) => (
                 <GroupSection
@@ -803,10 +819,13 @@ export function ProcessList({
                   unread={unread}
                   actions={actions}
                   onOpenFolder={onOpenFolder}
-                  onClearUngrouped={requestClearUngrouped}
+                  onClearGroup={requestClearGroup}
                   onToast={onToast}
                   groupOptions={groupOptions}
                   onRenameGroup={requestRenameGroup}
+                  onGroupIconChange={(groupLabel, imageIcon) =>
+                    saveGroupImageIcon(groupLabel, groupLabel, imageIcon)
+                  }
                   pinnedIds={pinnedIds}
                   onTogglePin={togglePin}
                   processDragEnabled={processDragEnabled}
@@ -827,10 +846,13 @@ export function ProcessList({
             unread={unread}
             actions={actions}
             onOpenFolder={onOpenFolder}
-            onClearUngrouped={requestClearUngrouped}
+            onClearGroup={requestClearGroup}
             onToast={onToast}
             groupOptions={groupOptions}
             onRenameGroup={requestRenameGroup}
+            onGroupIconChange={(groupLabel, imageIcon) =>
+              saveGroupImageIcon(groupLabel, groupLabel, imageIcon)
+            }
             pinnedIds={pinnedIds}
             onTogglePin={togglePin}
             processDragEnabled={processDragEnabled}
@@ -862,13 +884,13 @@ export function ProcessList({
       <ProcessDialogs
         pendingDelete={pendingDelete}
         pendingStop={pendingStop}
-        pendingClearUngrouped={clearCounts}
+        pendingClearGroup={clearCounts}
         onConfirmDelete={confirmDelete}
         onConfirmStop={confirmStop}
-        onConfirmClearUngrouped={confirmClearUngrouped}
+        onConfirmClearGroup={confirmClearGroup}
         onDismissDelete={dismissDelete}
         onDismissStop={dismissStop}
-        onDismissClearUngrouped={() => setPendingClear(null)}
+        onDismissClearGroup={() => setPendingClear(null)}
       />
 
       {/* Group-header pencil: move every process of the clicked group to the

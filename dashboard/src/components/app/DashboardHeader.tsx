@@ -82,18 +82,6 @@ export function DashboardHeader({
         </TabsList>
       </Tabs>
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        {data && (
-          <Badge
-            variant="outline"
-            className="font-mono text-xs"
-            title={`backend ${
-              data.port ? `127.0.0.1:${data.port}` : window.location.host
-            } · serverId ${data.serverId} · pid ${data.pid}`}
-          >
-            {data.port ? `127.0.0.1:${data.port}` : window.location.host}{" "}
-            · {data.serverId}({data.pid})
-          </Badge>
-        )}
         {activeTab === "processes" && runningCount > 0 && (
           <Badge variant="success" className="gap-1.5">
             <span className="inline-block size-1.5 rounded-full bg-current" />

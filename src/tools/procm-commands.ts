@@ -27,6 +27,7 @@ export type ProcmCommand = {
 };
 
 export type ProcmCommandsFile = {
+  icon?: string;
   commands: Record<string, ProcmCommand>;
 };
 

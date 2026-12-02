@@ -17,7 +17,6 @@ import {
   EmptyTitle,
 } from "@/registry/default/ui/empty";
 import {
-  findProcessByPort,
   killSystemProcess,
   listSystemProcesses,
   revealPath,
@@ -41,7 +40,6 @@ import {
   normalizeSystemProcess,
   readBool,
   readNum,
-  rowOfProcess,
   writeBool,
   writeNum,
 } from "./system-process/utils";
@@ -51,7 +49,6 @@ import { SystemProcessTableView } from "./system-process/SystemProcessTableView"
 import { SystemProcessInfoPanel } from "./system-process/SystemProcessInfoPanel";
 import {
   KillConfirmDialog,
-  PortLookupDialog,
   ProcessInfoDialog,
 } from "./system-process/SystemProcessDialogs";
 
@@ -76,12 +73,13 @@ export function SystemProcessList({
     readNum(INTERVAL_KEY, 2000),
   );
 
-  // The three independent filters. Each is a plain substring (case-insensitive)
+  // The four independent filters. Each is a plain substring (case-insensitive)
   // applied client-side to the relevant field of the last fetched snapshot, so
   // typing never round-trips to the backend.
   const [nameFilter, setNameFilter] = useState("");
   const [pathFilter, setPathFilter] = useState("");
   const [cmdFilter, setCmdFilter] = useState("");
+  const [portFilter, setPortFilter] = useState("");
 
   // "HTTP ports only" view: restrict the table to processes listening on at
   // least one TCP port (the typical dev-server case — the port badges link to
@@ -120,16 +118,6 @@ export function SystemProcessList({
   // The row selected for the inline right-hand info panel. Clicking a row
   // sets this; the panel reuses the same SystemProcessInfo body as the dialog.
   const [selected, setSelected] = useState<ProcessRow | null>(null);
-  // Toolbar "view port" lookup: a dialog with a port input that runs
-  // find-process on the backend and shows the owning process inline.
-  const [portLookupOpen, setPortLookupOpen] = useState(false);
-  const [portInput, setPortInput] = useState("");
-  const [portLookingUp, setPortLookingUp] = useState(false);
-  // The process found by the last lookup (null = none/missed) — rendered
-  // inline in the dialog with a Kill action in its footer.
-  const [portLookupResult, setPortLookupResult] = useState<ProcessRow | null>(
-    null,
-  );
 
   // Non-overlapping fetch guard: a slow PowerShell run shouldn't stack on top
   // of the next interval tick. Kept in a ref so the polling effect (registered
@@ -214,9 +202,11 @@ export function SystemProcessList({
     const name = nameFilter.trim().toLowerCase();
     const path = pathFilter.trim().toLowerCase();
     const cmd = cmdFilter.trim().toLowerCase();
-    if (!name && !path && !cmd && !portsOnly) return rows;
+    const port = portFilter.trim();
+    if (!name && !path && !cmd && !port && !portsOnly) return rows;
     return rows.filter((r) => {
       if (portsOnly && !r.ports?.length) return false;
+      if (port && !r.ports?.some((p) => String(p).includes(port))) return false;
       if (name && !r.name.toLowerCase().includes(name)) return false;
       if (path) {
         const hit = r.members.some((m) =>
@@ -232,7 +222,7 @@ export function SystemProcessList({
       }
       return true;
     });
-  }, [rows, nameFilter, pathFilter, cmdFilter, portsOnly]);
+  }, [rows, nameFilter, pathFilter, cmdFilter, portFilter, portsOnly]);
 
   // Stable row order: processes listening on a port ALWAYS come first (so
   // servers stay visible at the top regardless of which column is sorted),
@@ -285,7 +275,7 @@ export function SystemProcessList({
   // depending on `pagination` here.
   useEffect(() => {
     setPagination((p) => ({ ...p, pageIndex: 0 }));
-  }, [nameFilter, pathFilter, cmdFilter, portsOnly]);
+  }, [nameFilter, pathFilter, cmdFilter, portFilter, portsOnly]);
 
   // Rows can also shrink out from under the current page (kills, background
   // refreshes) without any filter change — clamp the index back in range.
@@ -371,58 +361,6 @@ export function SystemProcessList({
     [onToast, t],
   );
 
-  // All distinct listening ports across the current snapshot, sorted. Powers
-  // the quick-pick chips in the "view port" lookup dialog.
-  const knownPorts = useMemo(() => {
-    const set = new Set<number>();
-    for (const p of processes) for (const port of p.ports ?? []) set.add(port);
-    return [...set].sort((a, b) => a - b);
-  }, [processes]);
-
-  // Look up the owner of a port via find-process (backend). On a hit, keep
-  // the lookup dialog open and show the owning process inline (its footer
-  // gains a Kill button); otherwise toast that nothing is listening there.
-  // `port` is explicit so quick-pick chips can search without racing the
-  // controlled input state.
-  const handlePortLookup = useCallback(
-    async (port: number, e?: React.FormEvent) => {
-      e?.preventDefault();
-      if (!Number.isFinite(port) || port < 1 || port > 65535) {
-        onToast(t("system.invalidPortToast"), true);
-        return;
-      }
-      setPortLookingUp(true);
-      setPortLookupResult(null);
-      try {
-        const found = await findProcessByPort(port);
-        if (found.length === 0) {
-          onToast(t("system.portNotFoundToast", { port }), true);
-          return;
-        }
-        setPortLookupResult(rowOfProcess(found[0]));
-      } catch (err) {
-        onToast(
-          t("system.portLookupFailedToast", {
-            error: err instanceof Error ? err.message : String(err),
-          }),
-          true,
-        );
-      } finally {
-        setPortLookingUp(false);
-      }
-    },
-    [onToast, t],
-  );
-
-  // Close the lookup dialog and clear its transient state. Used both by the
-  // Dialog's onOpenChange and the footer Kill button (which then arms the
-  // shared kill confirmation) so a reopen never shows a stale result.
-  const closePortLookup = useCallback(() => {
-    setPortLookupOpen(false);
-    setPortInput("");
-    setPortLookupResult(null);
-  }, []);
-
   // Per-row callbacks handed to the table view and the shared context menu.
   const rowActions: RowActions = {
     onSelect: setSelected,
@@ -441,6 +379,8 @@ export function SystemProcessList({
           onPathFilterChange={setPathFilter}
           cmdFilter={cmdFilter}
           onCmdFilterChange={setCmdFilter}
+          portFilter={portFilter}
+          onPortFilterChange={setPortFilter}
           portsOnly={portsOnly}
           onPortsOnlyChange={setPortsOnly}
           liveRefresh={liveRefresh}
@@ -449,7 +389,6 @@ export function SystemProcessList({
           onIntervalMsChange={setIntervalMs}
           refreshing={refreshing}
           onRefresh={() => void refresh()}
-          onOpenPortLookup={() => setPortLookupOpen(true)}
         />
 
         {/* Body: the table (skeleton rows on first load) or the error state. */}
@@ -495,21 +434,6 @@ export function SystemProcessList({
         onDismiss={() => setViewing(null)}
         onCopy={handleCopy}
         onReveal={handleReveal}
-      />
-      <PortLookupDialog
-        open={portLookupOpen}
-        onOpenChange={(o) => (o ? setPortLookupOpen(true) : closePortLookup())}
-        portInput={portInput}
-        onPortInputChange={setPortInput}
-        lookingUp={portLookingUp}
-        knownPorts={knownPorts}
-        result={portLookupResult}
-        onLookup={handlePortLookup}
-        onCopy={handleCopy}
-        onKill={(row) => {
-          closePortLookup();
-          setPendingKill(row);
-        }}
       />
     </div>
   );

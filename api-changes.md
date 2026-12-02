@@ -1,5 +1,10 @@
 # HTTP API 变更记录
 
+## 2026-12-02
+
+- `GET /api/system-processes/icon`：新增端点，接收 query 参数 `path`（必填，进程可执行文件的绝对路径），在 Windows / macOS 上按路径提取并返回 PNG 格式进程图标（`Content-Type: image/png`，带缓存头 `Cache-Control: public, max-age=86400`），后端使用 LRU 缓存与短窗口微批聚合避免并发重复拉起原生进程；缺少 `path` 返回 400，路径无效、非普通文件、平台不支持或无法提取图标时返回 404（`Cache-Control: public, max-age=300`）。
+- `POST /api/favorites/scan`：响应新增可选字段 `icon`（`string`），当目录顶层的 `procm-commands.json` 或 `package.json` 包含有效 `icon` 字段（优先 `procm-commands.json`）时返回，支持本地图片路径（≤ 512KB，转为 `data:image/...;base64,...`）、`data:image/...` 与 `http(s)://` URL；未设置或无效时省略该字段。
+
 ## 2026-10-24
 
 - `POST /api/processes/:id/input`：请求及响应字段不变。Windows 下 `signal` 为 `SIGINT`、`SIGTERM`、`SIGKILL` 或 `SIGQUIT` 时，改为终止整棵进程树并等待终止命令完成，避免只杀包装进程后遗留子进程占端口；其他信号保留平台原有行为。Windows 的终止信号不等同于可优雅处理的 Ctrl+C。

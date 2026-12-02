@@ -363,15 +363,19 @@ export interface ScanCandidate {
   desc?: string;
 }
 
-// Scan a folder for project commands. Returns the candidate list (possibly
-// empty). Throws with the server's `error` message on a bad path.
-export async function scanDirectory(path: string): Promise<ScanCandidate[]> {
-  const r = await api<{ candidates: ScanCandidate[] }>(
+export interface ScanDirectoryResult {
+  candidates: ScanCandidate[];
+  icon?: string;
+}
+
+// Scan a folder for project commands and an optional group icon from manifest
+// JSON. Throws with the server's `error` message on a bad path.
+export async function scanDirectory(path: string): Promise<ScanDirectoryResult> {
+  return api<ScanDirectoryResult>(
     "POST",
     "/api/favorites/scan",
     { path },
   );
-  return r.candidates;
 }
 
 // Open the OS-native directory picker on the backend (popups-file-dialog /
@@ -438,6 +442,11 @@ export function restartProcess(id: string): Promise<void> {
 // command line + exe path when the platform exposes them.
 export function listSystemProcesses(): Promise<SystemProcessListResponse> {
   return api<SystemProcessListResponse>("GET", "/api/system-processes");
+}
+
+// Same-origin PNG icon URL for a system process executable path.
+export function systemProcessIconUrl(exePath: string): string {
+  return `/api/system-processes/icon?path=${encodeURIComponent(exePath)}`;
 }
 
 // Kill a system process. `tree` (default, matching the backend) also takes

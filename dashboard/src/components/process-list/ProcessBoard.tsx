@@ -31,6 +31,7 @@ import { CreateDropdown } from "../CreateDropdown";
 import { ProcessActions } from "./ProcessActions";
 import { ProcessContextMenu } from "./ProcessContextMenu";
 import { GroupIcon } from "./GroupIcon";
+import { GroupMoreMenu } from "./GroupMoreMenu";
 import { STATUS_DOT, type ProcessGroup, type RowActions } from "./types";
 import { canStopProcess, UNGROUPED } from "./utils";
 
@@ -217,6 +218,8 @@ function BoardColumn({
   onToast,
   groupOptions,
   onRenameGroup,
+  onClearGroup,
+  onGroupIconChange,
   dragEnabled = true,
 }: {
   g: ProcessGroup;
@@ -229,6 +232,10 @@ function BoardColumn({
   groupOptions: string[];
   // Open the rename-group dialog for this column's group.
   onRenameGroup: (g: ProcessGroup) => void;
+  // Request deleting every process in this column's group.
+  onClearGroup: (g: ProcessGroup) => void;
+  // Apply an icon discovered during directory import to the target group.
+  onGroupIconChange?: (group: string, imageIcon: string) => void;
   dragEnabled?: boolean;
 }) {
   const { t } = useTranslation();
@@ -284,6 +291,7 @@ function BoardColumn({
             defaultGroup={g.label === UNGROUPED ? "" : g.label}
             defaultImportGroup={g.label === UNGROUPED ? "" : g.label}
             groupOptions={groupOptions}
+            onGroupIconChange={onGroupIconChange}
             onStarted={(id) => onToast(t("toasts.started", { id }))}
             onCreated={(id) => onToast(t("toasts.created", { id }))}
             onError={(m) => onToast(m, true)}
@@ -299,6 +307,7 @@ function BoardColumn({
           >
             <PencilIcon />
           </Button>
+          <GroupMoreMenu onDeleteAll={() => onClearGroup(g)} />
         </div>
         {runningCount > 0 && (
           <Badge
@@ -353,6 +362,8 @@ export function ProcessBoard({
   onToast,
   groupOptions,
   onRenameGroup,
+  onClearGroup,
+  onGroupIconChange,
   dragEnabled = true,
 }: {
   groups: ProcessGroup[];
@@ -362,6 +373,8 @@ export function ProcessBoard({
   onToast: (message: string, isError?: boolean) => void;
   groupOptions: string[];
   onRenameGroup: (g: ProcessGroup) => void;
+  onClearGroup: (g: ProcessGroup) => void;
+  onGroupIconChange?: (group: string, imageIcon: string) => void;
   dragEnabled?: boolean;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -417,6 +430,8 @@ export function ProcessBoard({
                   onToast={onToast}
                   groupOptions={groupOptions}
                   onRenameGroup={onRenameGroup}
+                  onClearGroup={onClearGroup}
+                  onGroupIconChange={onGroupIconChange}
                   dragEnabled={dragEnabled}
                 />
               ))}

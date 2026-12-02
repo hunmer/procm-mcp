@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DownloadIcon, FolderOpenIcon } from "lucide-react";
+import { DownloadIcon, FolderOpenIcon, Trash2Icon } from "lucide-react";
 import { batchImportProcesses, scanDirectory, selectDirectory, type ScanCandidate } from "@/lib/api";
 import { Button } from "@/registry/default/ui/button";
 import { Checkbox } from "@/registry/default/ui/checkbox";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle, DialogTrigger } from "@/registry/default/ui/dialog";
 import { Field, FieldLabel } from "@/registry/default/ui/field";
 import { Input } from "@/registry/default/ui/input";
+import { GroupIcon } from "./process-list/GroupIcon";
 
 export function ImportGroupDialog({
   onToast,
   open: openProp,
   onOpenChange,
   defaultGroup,
+  onGroupIconChange,
 }: {
   onToast: (message: string, isError?: boolean) => void;
   // Controlled mode: when open/onOpenChange are provided the dialog is driven
@@ -24,6 +26,8 @@ export function ImportGroupDialog({
   // whose header "+" menu triggered the import). Browsing still overrides it
   // with the picked folder's name.
   defaultGroup?: string;
+  // Called after a successful import when the scanned JSON supplied an icon.
+  onGroupIconChange?: (group: string, imageIcon: string) => void;
 }) {
   const { t } = useTranslation();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -31,6 +35,7 @@ export function ImportGroupDialog({
   const setOpen = onOpenChange ?? setInternalOpen;
   const [path, setPath] = useState("");
   const [group, setGroup] = useState("");
+  const [icon, setIcon] = useState<string | undefined>();
   const [candidates, setCandidates] = useState<ScanCandidate[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -46,8 +51,9 @@ export function ImportGroupDialog({
     if (!target) return;
     setBusy(true);
     try {
-      const found = await scanDirectory(target);
+      const { candidates: found, icon: scannedIcon } = await scanDirectory(target);
       setCandidates(found);
+      setIcon(scannedIcon);
       // Keep the current checkbox selection across rescans; only clamp to
       // indices that still exist.
       setSelected((current) => {
@@ -85,12 +91,14 @@ export function ImportGroupDialog({
 
   async function importSelected() {
     const items = candidates.filter((_, index) => selected.has(index));
-    if (!items.length || !group.trim()) return;
+    const targetGroup = group.trim();
+    if (!items.length || !targetGroup) return;
     setBusy(true);
     try {
       // One batch request instead of N parallel ones — the backend writes
       // them in a single serialized pass.
-      const r = await batchImportProcesses(items, group.trim());
+      const r = await batchImportProcesses(items, targetGroup);
+      if (icon) onGroupIconChange?.(targetGroup, icon);
       onToast(t("toasts.importedAll", { count: r.imported.length }));
       setOpen(false);
     } catch (err) {
@@ -130,7 +138,26 @@ export function ImportGroupDialog({
           </Field>
           <Field>
             <FieldLabel>{t("dialogs.form.groupLabel")}</FieldLabel>
-            <Input value={group} onChange={(e) => setGroup(e.target.value)} placeholder={t("dialogs.form.groupPlaceholder")} />
+            <div className="flex w-full items-center gap-2">
+              {icon && (
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">
+                  <GroupIcon imageIcon={icon} className="size-6" />
+                </div>
+              )}
+              <Input value={group} onChange={(e) => setGroup(e.target.value)} placeholder={t("dialogs.form.groupPlaceholder")} />
+              {icon && (
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t("processes.removeGroupIcon")}
+                  title={t("processes.removeGroupIcon")}
+                  onClick={() => setIcon(undefined)}
+                >
+                  <Trash2Icon />
+                </Button>
+              )}
+            </div>
           </Field>
           <div className="max-h-56 space-y-2 overflow-auto">
             {candidates.length > 0 && (

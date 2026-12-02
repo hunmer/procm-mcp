@@ -23,6 +23,7 @@ export function CreateDropdown({
   defaultGroup,
   defaultImportGroup,
   groupOptions,
+  onGroupIconChange,
   trigger,
 }: {
   onStarted: (id: string) => void;
@@ -36,6 +37,8 @@ export function CreateDropdown({
   defaultImportGroup?: string;
   // Existing group labels offered in the new-process group combobox.
   groupOptions?: string[];
+  // Apply an icon discovered during directory import to the target group.
+  onGroupIconChange?: (group: string, imageIcon: string) => void;
   // MenuTrigger render element; defaults to the header's outline icon button.
   trigger?: ReactElement;
 }) {
@@ -77,6 +80,7 @@ export function CreateDropdown({
         open={importOpen}
         onOpenChange={setImportOpen}
         defaultGroup={defaultImportGroup}
+        onGroupIconChange={onGroupIconChange}
         onToast={onToast}
       />
     </>

@@ -167,8 +167,45 @@ await runTest("package scripts use the enclosing pnpm workspace", async () => {
     assertEqual(status, 200, "scan status");
     assertEqual(data.candidates?.[0]?.script, "pnpm", "package manager");
     assertEqual(data.candidates?.[0]?.args?.join(" "), "run electron:dev", "script args");
+    assertEqual(data.icon, undefined, "no icon when unset");
   } finally {
     await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+await runTest("favorites scan reads icon from procm-commands.json and package.json", async () => {
+  const projectDir = await mkdtemp(join(tmpdir(), "procm-scan-icon-"));
+  try {
+    await writeFile(join(projectDir, "logo.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>");
+    await writeFile(
+      join(projectDir, "package.json"),
+      JSON.stringify({
+        icon: "https://example.com/pkg-icon.png",
+        scripts: { dev: "vite" },
+      }),
+    );
+
+    const fromPkg = await http(port, "POST", "/api/favorites/scan", { path: projectDir });
+    assertEqual(fromPkg.status, 200, "pkg scan status");
+    assertEqual(fromPkg.data.icon, "https://example.com/pkg-icon.png", "package.json url icon");
+
+    await writeFile(
+      join(projectDir, "procm-commands.json"),
+      JSON.stringify({
+        icon: "./logo.svg",
+        commands: { dev: { script: "npm", args: ["run", "dev"] } },
+      }),
+    );
+
+    const fromProcm = await http(port, "POST", "/api/favorites/scan", { path: projectDir });
+    assertEqual(fromProcm.status, 200, "procm scan status");
+    assert(
+      typeof fromProcm.data.icon === "string" &&
+        fromProcm.data.icon.startsWith("data:image/svg+xml;base64,"),
+      "procm-commands.json local svg icon takes precedence",
+    );
+  } finally {
+    await rm(projectDir, { recursive: true, force: true });
   }
 });
 
